@@ -86,7 +86,7 @@ class RecipesScreen(sealedActivity: SealedLightActivity) :
             LightTextField(
                 label = "Search:",
                 value = ui.query,
-                placeholder = "all recipes",
+                placeholder = "",
                 onClick = {
                     navigateTo(
                         screenFactory = { TextEditorScreen(it, EditorRequest(title = "Search", initialValue = ui.query)) },
