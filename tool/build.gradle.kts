@@ -56,6 +56,11 @@ android {
         }
     }
 
+    testOptions {
+        // Plain JVM unit tests: android.* calls become no-ops.
+        unitTests.isReturnDefaultValues = true
+    }
+
     lint {
         warningsAsErrors = false
         error += "RestrictedApi"
@@ -74,9 +79,15 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":sdk:client"))
-    testImplementation(libs.kotlin.test)
+    // sdk:ui bundles an ML Kit scanner + CameraX for the SDK's QR features; this tool
+    // never scans codes, so keep their native libraries out of the APK.
+    implementation(project(":sdk:client")) {
+        exclude(group = "com.google.mlkit")
+        exclude(group = "androidx.camera")
+    }
+    // Room's runtime comes from sdk:client; the compiler generates the DAOs.
     ksp(libs.androidx.room.compiler)
+    testImplementation(libs.kotlin.test)
 }
 
 /**

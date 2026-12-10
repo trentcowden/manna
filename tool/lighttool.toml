@@ -1,10 +1,12 @@
 [tool]
-id = "com.example.mytool"
-label = "Light SDK Tool"
+id = "com.trentcowden.mealie"
+label = "Mealie"
 versionCode = 1
-versionName = "1.0.0"
+versionName = "0.1.0"
 permissions = ["android.permission.INTERNET"]
-capabilities = []
+# cleartext-http: a Mealie server on the home network (or over Tailscale) is usually plain http.
+capabilities = ["cleartext-http"]
+orientation = "portrait"
 # for the LightOS emulator, use the line below and build with -DlightSdk.allowAltServerPackage=true
 # serverPackage = "com.thelightphone.sdk.emulator"
 serverPackage = "com.lightos"
