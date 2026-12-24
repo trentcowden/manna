@@ -1,19 +1,13 @@
 package com.trentcowden.mealie.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -21,16 +15,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.viewModelScope
 import com.thelightphone.sdk.LightViewModel
 import com.thelightphone.sdk.SealedLightActivity
-import com.thelightphone.sdk.ui.LightIcon
-import com.thelightphone.sdk.ui.LightIconConfiguration
+import com.thelightphone.sdk.ui.LightBarButton
 import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
-import com.thelightphone.sdk.ui.LightThemeTokens
+import com.thelightphone.sdk.ui.LightTopBar
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
 import com.trentcowden.mealie.AppInit
@@ -95,11 +87,6 @@ class RecipesViewModel : LightViewModel<Unit>() {
     fun setTyping(value: Boolean) {
         _typing.value = value
     }
-
-    fun clear() {
-        text.clearText()
-        _typing.value = true
-    }
 }
 
 /**
@@ -133,7 +120,19 @@ class RecipesScreen(private val sealedActivity: SealedLightActivity) :
             }
         }
         MealieScreenScaffold {
-            SearchBar(typing)
+            Box {
+                LightTopBar(
+                    leftButton = LightBarButton.LightIcon(icon = LightIcons.BACK, onClick = { goBack() }, contentDescription = "Back"),
+                )
+                SearchField(
+                    state = viewModel.text,
+                    showCursor = typing,
+                    onTap = { viewModel.setTyping(true) },
+                    modifier = Modifier
+                        .matchParentSize()
+                        .padding(start = FIELD_START_UNITS.gridUnitsAsDp(), end = 1f.gridUnitsAsDp()),
+                )
+            }
             val error = ui.error
             val message = when {
                 !ui.loaded -> ""
@@ -142,7 +141,6 @@ class RecipesScreen(private val sealedActivity: SealedLightActivity) :
                 !ui.hasAny && ui.syncing -> "Loading…"
                 !ui.hasAny && error != null -> error
                 !ui.hasAny -> "No recipes yet."
-                ui.shown.isEmpty() -> "No recipes match."
                 else -> null
             }
             if (message != null) {
@@ -152,7 +150,13 @@ class RecipesScreen(private val sealedActivity: SealedLightActivity) :
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 1f.gridUnitsAsDp()),
                     listState = listState,
                 ) {
-                    items(ui.shown, key = { it.id }) { recipe -> RecipeRow(recipe) }
+                    if (ui.shown.isEmpty()) item { ListRow("No matches", lighten = true) }
+                    items(ui.shown, key = { it.id }) { recipe ->
+                        ListRow(
+                            recipe.name,
+                            Modifier.lightClickable { navigateTo(screenFactory = { RecipeScreen(it, recipe.slug, recipe.name) }) },
+                        )
+                    }
                 }
             }
             if (typing) {
@@ -161,67 +165,24 @@ class RecipesScreen(private val sealedActivity: SealedLightActivity) :
         }
     }
 
-    /** Back, the search text with its cursor, and a button to clear it. As tall as Light's top bar. */
+    /** Rows are Light's usual 3 units, or taller for a name that wraps. */
     @Composable
-    private fun SearchBar(typing: Boolean) {
-        val text = viewModel.text.text.toString()
-        Row(
-            modifier = Modifier.fillMaxWidth().height(3f.gridUnitsAsDp()),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BarIcon(LightIcons.BACK, "Back") { goBack() }
-            Row(
-                modifier = Modifier.weight(1f).fillMaxHeight().lightClickable { viewModel.setTyping(true) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (text.isNotEmpty()) {
-                    LightText(
-                        text = text,
-                        variant = LightTextVariant.Copy,
-                        maxLines = 1,
-                        // Cut at the front, so the end being typed stays in view.
-                        overflow = TextOverflow.StartEllipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
-                if (typing) {
-                    Box(
-                        Modifier
-                            .padding(horizontal = 0.1f.gridUnitsAsDp())
-                            .size(width = 0.08f.gridUnitsAsDp(), height = 1.6f.gridUnitsAsDp())
-                            .background(LightThemeTokens.colors.content),
-                    )
-                }
-                if (text.isEmpty()) LightText(text = "Search recipes", variant = LightTextVariant.Copy, lighten = true, maxLines = 1)
-            }
-            when {
-                text.isNotEmpty() -> BarIcon(LightIcons.CLOSE, "Clear search") { viewModel.clear() }
-                !typing -> BarIcon(LightIcons.SEARCH, "Search") { viewModel.setTyping(true) }
-                else -> Box(Modifier.width(1f.gridUnitsAsDp()))
-            }
-        }
-    }
-
-    @Composable
-    private fun BarIcon(icon: LightIconConfiguration, description: String, onClick: () -> Unit) {
+    private fun ListRow(text: String, modifier: Modifier = Modifier, lighten: Boolean = false) {
         Box(
-            modifier = Modifier.fillMaxHeight().width(4f.gridUnitsAsDp()).lightClickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.CenterStart,
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(min = ROW_HEIGHT_UNITS.gridUnitsAsDp())
+                .padding(vertical = 0.5f.gridUnitsAsDp()),
         ) {
-            LightIcon(icon = icon, size = 2f, contentDescription = description)
+            LightText(text = text, variant = LightTextVariant.Fine, lighten = lighten, lineHeight = WRAPPED_LINE_HEIGHT)
         }
     }
 
-    @Composable
-    private fun RecipeRow(recipe: RecipeListItem) {
-        LightText(
-            text = recipe.name,
-            variant = LightTextVariant.Copy,
-            lineHeight = WRAPPED_LINE_HEIGHT,
-            modifier = Modifier
-                .fillMaxWidth()
-                .lightClickable { navigateTo(screenFactory = { RecipeScreen(it, recipe.slug, recipe.name) }) }
-                .padding(vertical = 0.75f.gridUnitsAsDp()),
-        )
+    private companion object {
+        const val ROW_HEIGHT_UNITS = 3f
+
+        /** Clears the back arrow. */
+        const val FIELD_START_UNITS = 4f
     }
 }

@@ -2,10 +2,12 @@ package com.trentcowden.mealie.screens
 
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.viewModelScope
 import com.thelightphone.lp3Keyboard.ui.KeyboardOptions
 import com.thelightphone.lp3Keyboard.ui.LayoutOptions
 import com.thelightphone.lp3Keyboard.ui.viewmodel.EnQwertyLp3KeyboardViewModel
@@ -15,6 +17,7 @@ import com.thelightphone.sdk.refreshKeyboardOptions
 import com.thelightphone.sdk.ui.LocalHapticsEnabled
 import com.thelightphone.sdk.ui.defaultKeyboardOptions
 import com.thelightphone.sdk.ui.keyboard.LightEmbeddedLp3Keyboard
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Emoji and dictation have no use in a recipe search. */
@@ -50,6 +53,13 @@ fun SearchKeyboard(state: TextFieldState, vibrator: LightVibrator, onReturn: () 
             keyboardOptionsFlow = options,
             optionsForLayout = { LayoutOptions(!it.isRootLayout) },
         )
+    }
+    // Not held by a ViewModelStore, so nothing else would stop it.
+    DisposableEffect(keyboard) {
+        onDispose {
+            keyboard.cancelHeldKeys()
+            keyboard.viewModelScope.cancel()
+        }
     }
     LightEmbeddedLp3Keyboard(viewModel = keyboard)
 }

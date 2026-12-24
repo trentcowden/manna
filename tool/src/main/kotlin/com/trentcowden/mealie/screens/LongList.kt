@@ -50,4 +50,4 @@ fun LongList(
 }
 
 /** Starting guess for a row's height (grid units) until real rows are measured. */
-private const val INITIAL_ROW_HEIGHT = 4f
+private const val INITIAL_ROW_HEIGHT = 3f
