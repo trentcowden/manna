@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -19,11 +18,10 @@ import com.thelightphone.sdk.LightScreen
 import com.thelightphone.sdk.LightViewModel
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.SimpleLightScreen
-import com.thelightphone.sdk.rememberKeyboardOptions
+import com.thelightphone.sdk.textentry.LightTextEditResult
 import com.thelightphone.sdk.ui.LightBarButton
 import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightText
-import com.thelightphone.sdk.ui.LightTextInputEditor
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightTheme
 import com.thelightphone.sdk.ui.LightThemeController
@@ -102,35 +100,14 @@ fun ColumnScope.CenteredMessage(text: String) {
  */
 val WRAPPED_LINE_HEIGHT = 1.15.em
 
-data class EditorRequest(
-    val title: String,
-    val initialValue: String,
-    val initialCaps: Boolean = false,
-    val submitLabel: String = "DONE",
-)
-
-/** Full-screen Light keyboard editor; returns the entered text (or nothing on back). */
-class TextEditorScreen(
-    sealedActivity: SealedLightActivity,
-    private val request: EditorRequest,
-) : SimpleLightScreen<String>(sealedActivity) {
-    @Composable
-    override fun Content() {
-        val keyboardOptionsFlow = rememberKeyboardOptions()
-        val textState = rememberTextFieldState(request.initialValue)
-        val themeColors by LightThemeController.colors.collectAsState()
-        LightTheme(colors = themeColors) {
-            LightTextInputEditor(
-                title = request.title,
-                state = textState,
-                keyboardOptionsFlow = keyboardOptionsFlow,
-                onSubmit = { goBack(it.toString()) },
-                onBack = { goBack(null) },
-                modifier = Modifier.background(LightThemeTokens.colors.background),
-                submitLabel = request.submitLabel,
-                singleLine = true,
-                initialCaps = request.initialCaps,
-            )
-        }
-    }
+/** One line of text in Light's editor, typed exactly as is. [onResult] doesn't run when the user goes back. */
+fun SimpleLightScreen<*>.editLine(title: String, initial: String, password: Boolean = false, onResult: (String) -> Unit) {
+    editText(
+        title = title,
+        text = initial,
+        singleLine = true,
+        autoCapitalize = false,
+        password = password,
+        submitLabel = "DONE",
+    ) { result -> if (result is LightTextEditResult.Submitted) onResult(result.text) }
 }

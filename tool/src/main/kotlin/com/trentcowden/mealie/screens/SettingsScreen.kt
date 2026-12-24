@@ -162,15 +162,13 @@ class SettingsScreen(sealedActivity: SealedLightActivity) :
         // Fields are locked while connecting, so a sign-in that finishes never
         // lands while an editor is on top.
         Field("Server:", ui.server, "https://mealie.example.com") {
-            if (!ui.busy) edit("Server", ui.server, viewModel::setServer)
+            if (!ui.busy) editLine("Server", ui.server, onResult = viewModel::setServer)
         }
         Field("Username:", ui.username, "your Mealie username") {
-            if (!ui.busy) edit("Username", ui.username, viewModel::setUsername)
+            if (!ui.busy) editLine("Username", ui.username, onResult = viewModel::setUsername)
         }
         Field("Password:", "•".repeat(ui.password.length), "your Mealie password") {
-            // The Light keyboard can't mask input, so start empty rather than
-            // show a previously typed password.
-            if (!ui.busy) edit("Password", "", viewModel::setPassword)
+            if (!ui.busy) editLine("Password", "", password = true, onResult = viewModel::setPassword)
         }
         val status = when {
             ui.busy -> "Signing in…"
@@ -224,13 +222,6 @@ class SettingsScreen(sealedActivity: SealedLightActivity) :
 
     private fun confirmSignOut() {
         navigateTo(screenFactory = { ConfirmSignOutScreen(it) }) { confirmed -> if (confirmed) viewModel.signOut() }
-    }
-
-    private fun edit(title: String, initial: String, onResult: (String) -> Unit) {
-        navigateTo(
-            screenFactory = { TextEditorScreen(it, EditorRequest(title = title, initialValue = initial)) },
-            resultCallback = onResult,
-        )
     }
 }
 

@@ -87,12 +87,7 @@ class RecipesScreen(sealedActivity: SealedLightActivity) :
                 label = "Search:",
                 value = ui.query,
                 placeholder = "",
-                onClick = {
-                    navigateTo(
-                        screenFactory = { TextEditorScreen(it, EditorRequest(title = "Search", initialValue = ui.query)) },
-                        resultCallback = viewModel::setQuery,
-                    )
-                },
+                onClick = { editLine("Search", ui.query, onResult = viewModel::setQuery) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 1f.gridUnitsAsDp(), vertical = 0.5f.gridUnitsAsDp()),
