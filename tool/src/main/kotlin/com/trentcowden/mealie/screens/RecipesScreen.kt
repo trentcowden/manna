@@ -1,20 +1,36 @@
 package com.trentcowden.mealie.screens
 
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.viewModelScope
 import com.thelightphone.sdk.LightViewModel
 import com.thelightphone.sdk.SealedLightActivity
-import com.thelightphone.sdk.ui.LightScrollView
+import com.thelightphone.sdk.ui.LightIcon
+import com.thelightphone.sdk.ui.LightIconConfiguration
+import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightText
-import com.thelightphone.sdk.ui.LightTextField
 import com.thelightphone.sdk.ui.LightTextVariant
+import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
 import com.trentcowden.mealie.AppInit
@@ -42,10 +58,24 @@ data class RecipesUiState(
 )
 
 class RecipesViewModel : LightViewModel<Unit>() {
-    private val query = MutableStateFlow("")
+    /** What the keyboard types into. Kept here so the search is still there after looking at a recipe. */
+    val text = TextFieldState()
+
+    private val _typing = MutableStateFlow(true)
+
+    /** Whether the keyboard is up. */
+    val typing: StateFlow<Boolean> = _typing
+
+    /** The query the list was last scrolled to the top for. */
+    var scrolledFor = ""
 
     val ui: StateFlow<RecipesUiState> =
-        combine(query, Sync.db.recipes().observeList(), MealieStore.signIn, Sync.status) { q, all, signIn, status ->
+        combine(
+            snapshotFlow { text.text.toString().trim() },
+            Sync.db.recipes().observeList(),
+            MealieStore.signIn,
+            Sync.status,
+        ) { q, all, signIn, status ->
             RecipesUiState(
                 loaded = true,
                 query = q,
@@ -62,13 +92,21 @@ class RecipesViewModel : LightViewModel<Unit>() {
         Sync.refreshRecipesInBackground()
     }
 
-    fun setQuery(value: String) {
-        query.value = value.trim()
+    fun setTyping(value: Boolean) {
+        _typing.value = value
+    }
+
+    fun clear() {
+        text.clearText()
+        _typing.value = true
     }
 }
 
-/** Recipe search: a search field that filters the saved recipes by title. No waiting on the network. */
-class RecipesScreen(sealedActivity: SealedLightActivity) :
+/**
+ * All recipes, narrowed as you type. The keyboard is up from the start; scrolling the list or
+ * pressing return puts it away, and tapping the search line brings it back.
+ */
+class RecipesScreen(private val sealedActivity: SealedLightActivity) :
     MealieScreen<Unit, RecipesViewModel>(sealedActivity) {
 
     override val viewModelClass = RecipesViewModel::class.java
@@ -81,53 +119,109 @@ class RecipesScreen(sealedActivity: SealedLightActivity) :
     @Composable
     override fun ScreenContent() {
         val ui by viewModel.ui.collectAsState()
+        val typing by viewModel.typing.collectAsState()
+        val listState = rememberLazyListState()
+        LaunchedEffect(ui.query) {
+            if (ui.loaded && ui.query != viewModel.scrolledFor) {
+                viewModel.scrolledFor = ui.query
+                listState.scrollToItem(0)
+            }
+        }
+        LaunchedEffect(listState) {
+            listState.interactionSource.interactions.collect {
+                if (it is DragInteraction.Start) viewModel.setTyping(false)
+            }
+        }
         MealieScreenScaffold {
-            BackTopBar(title = "Recipes", onBack = { goBack(null) })
-            LightTextField(
-                label = "Search:",
-                value = ui.query,
-                placeholder = "",
-                onClick = { editLine("Search", ui.query, onResult = viewModel::setQuery) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 1f.gridUnitsAsDp(), vertical = 0.5f.gridUnitsAsDp()),
-            )
-            LightScrollView(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(start = 1f.gridUnitsAsDp()),
-                scrollState = rememberScrollState(),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(end = 1f.gridUnitsAsDp())) {
-                    val error = ui.error
-                    when {
-                        !ui.loaded -> Unit
-                        !ui.signedIn -> LightText(text = "Sign in in Settings first.", variant = LightTextVariant.Copy)
-                        // Nothing saved yet: first sync is running, or it failed.
-                        !ui.hasAny && ui.syncing -> LightText(text = "Loading…", variant = LightTextVariant.Copy)
-                        !ui.hasAny && error != null -> LightText(text = error, variant = LightTextVariant.Copy)
-                        !ui.hasAny -> LightText(text = "No recipes yet.", variant = LightTextVariant.Copy)
-                        ui.shown.isEmpty() -> LightText(text = "No recipes match \"${ui.query}\".", variant = LightTextVariant.Copy)
-                        else -> ui.shown.forEach { recipe -> RecipeRow(recipe) }
-                    }
+            SearchBar(typing)
+            val error = ui.error
+            val message = when {
+                !ui.loaded -> ""
+                !ui.signedIn -> "Sign in in Settings first."
+                // Nothing saved yet: first sync is running, or it failed.
+                !ui.hasAny && ui.syncing -> "Loading…"
+                !ui.hasAny && error != null -> error
+                !ui.hasAny -> "No recipes yet."
+                ui.shown.isEmpty() -> "No recipes match."
+                else -> null
+            }
+            if (message != null) {
+                CenteredMessage(message)
+            } else {
+                LongList(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 1f.gridUnitsAsDp()),
+                    listState = listState,
+                ) {
+                    items(ui.shown, key = { it.id }) { recipe -> RecipeRow(recipe) }
                 }
+            }
+            if (typing) {
+                SearchKeyboard(viewModel.text, sealedActivity.vibrator, onReturn = { viewModel.setTyping(false) })
+            }
+        }
+    }
+
+    /** Back, the search text with its cursor, and a button to clear it. As tall as Light's top bar. */
+    @Composable
+    private fun SearchBar(typing: Boolean) {
+        val text = viewModel.text.text.toString()
+        Row(
+            modifier = Modifier.fillMaxWidth().height(3f.gridUnitsAsDp()),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BarIcon(LightIcons.BACK, "Back") { goBack() }
+            Row(
+                modifier = Modifier.weight(1f).fillMaxHeight().lightClickable { viewModel.setTyping(true) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (text.isNotEmpty()) {
+                    LightText(
+                        text = text,
+                        variant = LightTextVariant.Copy,
+                        maxLines = 1,
+                        // Cut at the front, so the end being typed stays in view.
+                        overflow = TextOverflow.StartEllipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+                if (typing) {
+                    Box(
+                        Modifier
+                            .padding(horizontal = 0.1f.gridUnitsAsDp())
+                            .size(width = 0.08f.gridUnitsAsDp(), height = 1.6f.gridUnitsAsDp())
+                            .background(LightThemeTokens.colors.content),
+                    )
+                }
+                if (text.isEmpty()) LightText(text = "Search recipes", variant = LightTextVariant.Copy, lighten = true, maxLines = 1)
+            }
+            when {
+                text.isNotEmpty() -> BarIcon(LightIcons.CLOSE, "Clear search") { viewModel.clear() }
+                !typing -> BarIcon(LightIcons.SEARCH, "Search") { viewModel.setTyping(true) }
+                else -> Box(Modifier.width(1f.gridUnitsAsDp()))
             }
         }
     }
 
     @Composable
+    private fun BarIcon(icon: LightIconConfiguration, description: String, onClick: () -> Unit) {
+        Box(
+            modifier = Modifier.fillMaxHeight().width(4f.gridUnitsAsDp()).lightClickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            LightIcon(icon = icon, size = 2f, contentDescription = description)
+        }
+    }
+
+    @Composable
     private fun RecipeRow(recipe: RecipeListItem) {
-        Column(
+        LightText(
+            text = recipe.name,
+            variant = LightTextVariant.Copy,
+            lineHeight = WRAPPED_LINE_HEIGHT,
             modifier = Modifier
                 .fillMaxWidth()
                 .lightClickable { navigateTo(screenFactory = { RecipeScreen(it, recipe.slug, recipe.name) }) }
                 .padding(vertical = 0.75f.gridUnitsAsDp()),
-        ) {
-            LightText(text = recipe.name, variant = LightTextVariant.Copy, lineHeight = WRAPPED_LINE_HEIGHT)
-            if (recipe.description.isNotBlank()) {
-                LightText(text = recipe.description, variant = LightTextVariant.Detail, lighten = true, maxLines = 1)
-            }
-        }
+        )
     }
 }

@@ -26,6 +26,14 @@ data class PlanEntry(
     val recipe: PlanRecipe? = null,
 )
 
+/** A recipe to put on the plan. No defaults, so every field is sent: Mealie's own default meal is breakfast. */
+@Serializable
+data class NewPlanEntry(
+    val date: String,
+    val entryType: String,
+    val recipeId: String,
+)
+
 @Serializable
 data class PlanRecipe(
     val id: String = "",

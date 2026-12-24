@@ -10,8 +10,12 @@ import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
 import io.ktor.http.parameters
@@ -33,8 +37,8 @@ data class Session(val serverUrl: String, val token: String)
 object MealieApi : MealieClient(OkHttp.create())
 
 /**
- * Read-only Mealie client (Mealie 3.x). Logs in with username and password for an
- * API token, then only ever GETs: meal plans, recipe search, and one recipe.
+ * Mealie client (Mealie 3.x). Logs in with username and password for an API token, then
+ * reads meal plans and recipes. The only thing it ever writes is a new meal plan entry.
  * Talks only to the server the user typed in.
  */
 open class MealieClient(engine: HttpClientEngine) {
@@ -107,6 +111,21 @@ open class MealieClient(engine: HttpClientEngine) {
     suspend fun recipe(session: Session, slug: String): Recipe =
         get(session, "/api/recipes/${slug.encodeURLPathPart()}")
 
+    /** Plans a recipe as dinner on [date]. */
+    suspend fun addToPlan(session: Session, date: LocalDate, recipeId: String) {
+        val response = network {
+            client.post("${session.serverUrl}/api/households/mealplans") {
+                header("Authorization", "Bearer ${session.token}")
+                contentType(ContentType.Application.Json)
+                setBody(NewPlanEntry(date = date.toString(), entryType = "dinner", recipeId = recipeId))
+            }
+        }
+        if (response.status == HttpStatusCode.Unauthorized) throw SignedOutException()
+        requireOk(response)
+        // A web page can answer 200 too. Only Mealie sends the new entry back.
+        decode<PlanEntry>(response)
+    }
+
     private suspend inline fun <reified T> get(
         session: Session,
         path: String,
@@ -154,6 +173,8 @@ open class MealieClient(engine: HttpClientEngine) {
 
     private fun requireOk(response: HttpResponse) {
         if (!response.status.isSuccess()) {
+            // 502 and up come from whatever sits in front of Mealie (a proxy or tunnel) when it's down.
+            if (response.status.value >= 502) throw MealieException("Your Mealie server is down right now. Try again later.")
             throw MealieException("Mealie returned HTTP ${response.status.value}.")
         }
     }

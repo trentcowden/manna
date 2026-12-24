@@ -41,7 +41,7 @@ data class RecipeEntity(
 )
 
 /** The columns the recipe list needs. */
-data class RecipeListItem(val id: String, val slug: String, val name: String, val description: String)
+data class RecipeListItem(val id: String, val slug: String, val name: String)
 
 data class DetailVersion(val id: String, val detailUpdatedAt: String?)
 
@@ -65,7 +65,7 @@ data class SyncedDayEntity(@PrimaryKey val date: String)
 
 @Dao
 interface RecipeDao {
-    @Query("SELECT id, slug, name, description FROM recipes ORDER BY name COLLATE NOCASE")
+    @Query("SELECT id, slug, name FROM recipes ORDER BY name COLLATE NOCASE")
     fun observeList(): Flow<List<RecipeListItem>>
 
     @Query("SELECT * FROM recipes WHERE slug = :slug LIMIT 1")

@@ -1,14 +1,16 @@
 # Mealie
 
-A read-only Mealie client for the Light Phone III. Look at this week's meal plan and your recipes, and nothing else.
+A Mealie client for the Light Phone III. Look at your meal plan, find a recipe, and cook from it.
 
 It talks only to the Mealie server you give it. No analytics, no ads, no other network calls.
 
 ## Features
 
 - **Meal plan:** one week at a time, Sunday to Saturday, laid out like Light's calendar. The arrows in the top bar move between weeks. Tap a recipe in the plan to open it.
-- **Recipes:** all recipes sorted by name. Tap the search field to filter by title.
-- **Recipe:** description, ingredients (grouped under their section headings), numbered steps, and notes.
+- **Recipes:** all recipes sorted by name. Start typing and the list narrows to matching titles. Scrolling puts the keyboard away.
+- **Recipe:** description, ingredients (grouped under their section headings), numbered steps, and notes. The screen stays on while a recipe is open.
+- **Scale a recipe:** ☰ on a recipe, from ½× to 4×. Changes the ingredient amounts on screen, not the recipe in Mealie. Amounts mentioned in the steps stay as written, and unit names are only adjusted in English.
+- **Add to the meal plan:** ☰ on a recipe, then a day between today and the end of next week. It's added as dinner. This needs a connection, and it's the only thing the tool changes on your server.
 - **Settings:** server address, username, and password. Only the API token Mealie issues is kept, sealed with the Android Keystore. The password is never stored. Once you're signed in, Settings shows when the saved copy was last updated.
 
 ## How sync works
@@ -30,7 +32,7 @@ The phone has to be able to reach the server. A home-network or Tailscale addres
 ## Not in this version
 
 - Photos. The phone's display is monochrome, so this is left for a later decision.
-- Editing the meal plan, recipes, or anything else on the server.
+- Removing or moving meals, meals other than dinner, and editing recipes.
 - Shopping lists, cooking mode, and timers.
 
 ## Building

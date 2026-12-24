@@ -117,6 +117,7 @@ class LogicTest {
         assertEquals(names, filterByName(names, "") { it })
         assertEquals(listOf("Chicken Chili", "chili crisp noodles"), filterByName(names, "CHILI") { it })
         assertEquals(emptyList(), filterByName(names, "tacos") { it })
+        assertEquals(listOf("Chicken Chili"), filterByName(names, "chili chick ") { it })
     }
 
     @Test
@@ -133,5 +134,15 @@ class LogicTest {
         ignoreUnknownKeys = true
         explicitNulls = false
         coerceInputValues = true
+    }
+
+    @Test
+    fun recipesCanBePlannedFromTodayToTheEndOfNextWeek() {
+        val thursday = plannableDays(LocalDate.of(2026, 12, 24))
+        assertEquals(LocalDate.of(2026, 12, 24), thursday.first())
+        assertEquals(LocalDate.of(2027, 1, 2), thursday.last())
+        assertEquals(10, thursday.size)
+        assertEquals(8, plannableDays(LocalDate.of(2026, 12, 26)).size) // Saturday
+        assertEquals(14, plannableDays(LocalDate.of(2026, 12, 27)).size) // Sunday
     }
 }

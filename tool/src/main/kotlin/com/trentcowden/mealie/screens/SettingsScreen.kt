@@ -113,7 +113,7 @@ class SettingsViewModel : LightViewModel<Unit>() {
 
 /**
  * Signed out: the server address and sign-in form. Signed in: who and where, and when the
- * saved copy last updated. Nothing here changes data on the server.
+ * saved copy last updated.
  */
 class SettingsScreen(sealedActivity: SealedLightActivity) :
     MealieScreen<Unit, SettingsViewModel>(sealedActivity) {
@@ -173,7 +173,7 @@ class SettingsScreen(sealedActivity: SealedLightActivity) :
         val status = when {
             ui.busy -> "Signing in…"
             ui.error != null -> ui.error
-            else -> "Only your recipes and meal plan are read. Nothing on the server is changed."
+            else -> "Your recipes and meal plan are read. The only change made on the server is a recipe you add to the plan."
         }
         LightText(
             text = status,

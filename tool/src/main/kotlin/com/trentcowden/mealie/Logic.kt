@@ -44,6 +44,12 @@ fun entryLabel(entry: PlanEntry): String {
 fun startOfWeek(date: LocalDate): LocalDate =
     date.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
 
+/** Days a recipe can be planned for: [today] to the Saturday of next week. */
+fun plannableDays(today: LocalDate): List<LocalDate> {
+    val last = startOfWeek(today).plusDays(13)
+    return generateSequence(today) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.toList()
+}
+
 /** "Wed Dec 9" */
 fun dayLabel(date: LocalDate): String = date.format(DAY_FORMAT)
 
@@ -64,11 +70,14 @@ fun String.toLocalDateOrNull(): LocalDate? = runCatching { LocalDate.parse(this)
 private val DAY_FORMAT = DateTimeFormatter.ofPattern("EEE MMM d", Locale.US)
 private val MONTH_DAY = DateTimeFormatter.ofPattern("MMM d", Locale.US)
 
-/** Items whose [name] contains [query] (ignoring case), in the order given. A blank query keeps them all. */
+/**
+ * Items whose [name] contains every word of [query] (ignoring case, in any order), in the order
+ * given. A blank query keeps them all.
+ */
 fun <T> filterByName(items: List<T>, query: String, name: (T) -> String): List<T> {
-    val needle = query.trim()
-    if (needle.isEmpty()) return items
-    return items.filter { name(it).contains(needle, ignoreCase = true) }
+    val words = query.split(' ').filter { it.isNotEmpty() }
+    if (words.isEmpty()) return items
+    return items.filter { item -> words.all { name(item).contains(it, ignoreCase = true) } }
 }
 
 /** "Updated just now" / "Updated 5 min ago" / "Updated 2 h ago", or null if it hasn't updated yet. */

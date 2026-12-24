@@ -21,6 +21,7 @@ private class ApiSource(private val session: Session) : MealieSource {
     override suspend fun recipes(): List<RecipeSummary> = MealieApi.recipes(session)
     override suspend fun recipe(slug: String): Recipe = MealieApi.recipe(session, slug)
     override suspend fun mealPlan(start: LocalDate, end: LocalDate): List<PlanEntry> = MealieApi.mealPlan(session, start, end)
+    override suspend fun addToPlan(date: LocalDate, recipeId: String) = MealieApi.addToPlan(session, date, recipeId)
 }
 
 /**
@@ -69,6 +70,10 @@ object Sync {
 
     /** Downloads one recipe now. Keeps going if the caller leaves; the result lands in the database. */
     suspend fun ensureRecipe(slug: String): String? = scope.async { requireEngine.ensureRecipe(slug) }.await()
+
+    /** Plans a recipe for [date] on the server. Keeps going if the caller leaves. */
+    suspend fun addToPlan(date: LocalDate, recipeId: String): String? =
+        scope.async { requireEngine.addToPlan(date, recipeId) }.await()
 
     /** After a new sign-in: drop anything from before and download everything. */
     suspend fun startOver() {

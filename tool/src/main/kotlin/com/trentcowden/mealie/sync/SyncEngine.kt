@@ -18,11 +18,12 @@ import kotlinx.coroutines.sync.withPermit
 import java.time.LocalDate
 import kotlin.coroutines.cancellation.CancellationException
 
-/** What sync reads from the server. Read only. */
+/** What the tool asks of the server. Only [addToPlan] changes anything there. */
 interface MealieSource {
     suspend fun recipes(): List<RecipeSummary>
     suspend fun recipe(slug: String): Recipe
     suspend fun mealPlan(start: LocalDate, end: LocalDate): List<PlanEntry>
+    suspend fun addToPlan(date: LocalDate, recipeId: String)
 }
 
 /** Where sync keeps what it downloaded. Everything in it can be rebuilt from the server. */
@@ -148,6 +149,23 @@ class SyncEngine(
             val recipe = server.recipe(slug)
             write(era) { store.saveRecipe(recipe) }
         }
+    }
+
+    /**
+     * Puts a recipe on the server's meal plan, then downloads that day again. Returns the failure
+     * to show, or null once the server has it. A failed download afterwards isn't a failure to
+     * add: the plan screen fetches the week again anyway.
+     */
+    suspend fun addToPlan(date: LocalDate, recipeId: String): String? {
+        val era = currentEra()
+        var added = false
+        val error = attempt(era, { status, _ -> status }) { server ->
+            server.addToPlan(date, recipeId)
+            added = true
+        }
+        if (!added) return error ?: "Sign in in Settings first."
+        syncPlan(date, date)
+        return null
     }
 
     /** Forgets everything downloaded and any status (sign out, or a different server). */

@@ -27,6 +27,7 @@ import com.thelightphone.sdk.ui.LightTheme
 import com.thelightphone.sdk.ui.LightThemeController
 import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.LightTopBar
+import com.thelightphone.sdk.ui.LightTopBarButton
 import com.thelightphone.sdk.ui.LightTopBarCenter
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.trentcowden.mealie.AppInit
@@ -54,11 +55,11 @@ abstract class MealieScreen<R, VM : LightViewModel<R>>(
  * Theme and background every screen shares (LightActivity doesn't theme screens itself).
  */
 @Composable
-fun MealieScreenScaffold(content: @Composable ColumnScope.() -> Unit) {
+fun MealieScreenScaffold(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val themeColors by LightThemeController.colors.collectAsState()
     LightTheme(colors = themeColors) {
         Column(
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxSize()
                 .background(LightThemeTokens.colors.background),
             content = content,
@@ -68,7 +69,7 @@ fun MealieScreenScaffold(content: @Composable ColumnScope.() -> Unit) {
 
 /** Top bar with a back arrow and a title: the stock Light sub-screen header. */
 @Composable
-fun BackTopBar(title: String, onBack: () -> Unit) {
+fun BackTopBar(title: String, onBack: () -> Unit, rightButton: LightTopBarButton? = null) {
     LightTopBar(
         leftButton = LightBarButton.LightIcon(
             icon = LightIcons.BACK,
@@ -76,6 +77,7 @@ fun BackTopBar(title: String, onBack: () -> Unit) {
             contentDescription = "Back",
         ),
         center = LightTopBarCenter.Text(title),
+        rightButton = rightButton,
         modifier = Modifier.padding(bottom = 1f.gridUnitsAsDp()),
     )
 }

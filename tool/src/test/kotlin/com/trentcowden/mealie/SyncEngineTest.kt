@@ -54,6 +54,15 @@ private class FakeServer : MealieSource {
         return recipes.getValue(slug)
     }
 
+    var addFails = false
+    val added = mutableListOf<Pair<LocalDate, String>>()
+
+    override suspend fun addToPlan(date: LocalDate, recipeId: String) {
+        if (signedOut) throw SignedOutException()
+        if (addFails) throw MealieException("Couldn't reach your Mealie server.")
+        added += date to recipeId
+    }
+
     override suspend fun mealPlan(start: LocalDate, end: LocalDate): List<PlanEntry> {
         planRequests += start to end
         return plan
@@ -290,6 +299,32 @@ class SyncEngineTest {
 
         assertNotNull(broken.syncPlan(LocalDate.of(2026, 12, 6), LocalDate.of(2026, 12, 12)))
         assertTrue(broken.status.value.signedOut)
+    }
+
+    @Test
+    fun addingToThePlanSendsItOnceAndDownloadsThatDay() = runBlocking {
+        val day = LocalDate.of(2026, 12, 25)
+        server.plan = listOf(PlanEntry(date = "2026-12-25", title = "Soup"))
+
+        assertNull(engine.addToPlan(day, "id-soup"))
+
+        assertEquals(listOf(day to "id-soup"), server.added)
+        assertEquals(listOf(Triple(day, day, server.plan)), store.plans)
+    }
+
+    @Test
+    fun aFailedAddIsReportedAndLeavesThePlanAlone() = runBlocking {
+        server.addFails = true
+        assertEquals("Couldn't reach your Mealie server.", engine.addToPlan(LocalDate.of(2026, 12, 25), "id-soup"))
+        assertEquals(emptyList(), store.plans)
+        assertNull(engine.status.value.error)
+    }
+
+    @Test
+    fun addingWhileSignedOutIsNotSilent() = runBlocking {
+        signedIn = false
+        assertNotNull(engine.addToPlan(LocalDate.of(2026, 12, 25), "id-soup"))
+        assertEquals(emptyList(), server.added)
     }
 
     @Test
