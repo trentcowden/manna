@@ -170,17 +170,15 @@ class SettingsScreen(sealedActivity: SealedLightActivity) :
         Field("Password:", "•".repeat(ui.password.length), "your Mealie password") {
             if (!ui.busy) editLine("Password", "", password = true, onResult = viewModel::setPassword)
         }
-        val status = when {
-            ui.busy -> "Signing in…"
-            ui.error != null -> ui.error
-            else -> "Your recipes and meal plan are read. The only change made on the server is a recipe you add to the plan."
+        val status = if (ui.busy) "Signing in…" else ui.error
+        if (status != null) {
+            LightText(
+                text = status,
+                variant = LightTextVariant.Detail,
+                lighten = ui.error == null,
+                modifier = Modifier.padding(top = 1f.gridUnitsAsDp()),
+            )
         }
-        LightText(
-            text = status,
-            variant = LightTextVariant.Detail,
-            lighten = ui.error == null,
-            modifier = Modifier.padding(top = 1f.gridUnitsAsDp()),
-        )
     }
 
     /** Light's settings pattern (as in Weather): a small label over the value. */
