@@ -212,9 +212,6 @@ class PlanScreen(sealedActivity: SealedLightActivity) :
     private fun DayBlock(day: PlanDay) {
         Column(modifier = Modifier.fillMaxWidth().padding(bottom = 1.25f.gridUnitsAsDp())) {
             LightText(text = dayLabel(day.date), variant = LightTextVariant.Detail, lighten = true)
-            if (day.entries.isEmpty()) {
-                LightText(text = "nothing planned", variant = LightTextVariant.Copy, lighten = true)
-            }
             day.entries.forEach { entry ->
                 val slug = entry.recipe?.slug?.takeIf { it.isNotBlank() }
                 val rowModifier = Modifier
