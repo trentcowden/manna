@@ -1,8 +1,10 @@
-# Mealie
+# Manna
 
-A Mealie client for the Light Phone III. Look at your meal plan, find a recipe, and cook from it.
+An unofficial [Mealie](https://mealie.io) client for the Light Phone III. Look at your meal plan, find a recipe, and cook from it.
 
 It talks only to the Mealie server you give it. No analytics, no ads, no other network calls.
+
+Manna is an independent project. It isn't made by, affiliated with, or endorsed by the Mealie project.
 
 ## Features
 

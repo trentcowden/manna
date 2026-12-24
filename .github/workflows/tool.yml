@@ -1,6 +1,6 @@
 name: Tool
 
-# Builds and tests the Mealie tool. Replaces light-sdk's own workflows, which release
+# Builds and tests the Manna tool. Replaces light-sdk's own workflows, which release
 # the SDK itself and fail in a fork (they need Light's release secrets).
 
 on:

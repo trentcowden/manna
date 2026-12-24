@@ -1,6 +1,6 @@
 [tool]
-id = "com.trentcowden.mealie"
-label = "Mealie"
+id = "com.trentcowden.manna"
+label = "Manna"
 versionCode = 1
 versionName = "0.1.0"
 permissions = ["android.permission.INTERNET"]
