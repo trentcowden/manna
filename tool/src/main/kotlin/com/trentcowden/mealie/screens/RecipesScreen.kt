@@ -53,7 +53,7 @@ class RecipesViewModel : LightViewModel<Unit>() {
                 hasAny = all.isNotEmpty(),
                 signedIn = signIn != null,
                 syncing = status.recipesSyncing,
-                error = status.error,
+                error = status.recipeError,
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, RecipesUiState())
 

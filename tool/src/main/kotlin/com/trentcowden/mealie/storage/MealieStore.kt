@@ -1,6 +1,7 @@
 package com.trentcowden.mealie.storage
 
 import com.trentcowden.mealie.api.Session
+import com.trentcowden.mealie.api.SignedOutException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,10 +37,13 @@ object MealieStore {
         _signIn.value = runCatching { json.decodeFromString<SignIn>(target.readText()) }.getOrNull()
     }
 
-    /** The signed-in session, or null when signed out or the stored token can't be opened. */
+    /**
+     * The signed-in session, or null when signed out. Throws [SignedOutException] when the
+     * stored token can't be opened, so the user is asked to sign in again.
+     */
     fun session(): Session? {
         val saved = _signIn.value ?: return null
-        val token = cipher.open(saved.sealedToken) ?: return null
+        val token = cipher.open(saved.sealedToken) ?: throw SignedOutException()
         return Session(serverUrl = saved.serverUrl, token = token)
     }
 

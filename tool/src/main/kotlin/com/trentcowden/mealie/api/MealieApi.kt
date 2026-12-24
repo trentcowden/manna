@@ -18,6 +18,7 @@ import io.ktor.http.parameters
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
+import kotlin.coroutines.cancellation.CancellationException
 
 /** A failure worth showing to the user, already phrased for them. */
 open class MealieException(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -72,7 +73,7 @@ open class MealieClient(engine: HttpClientEngine) {
             throw MealieException("Wrong username or password.")
         }
         requireOk(response)
-        val token = response.body<TokenResponse>().accessToken
+        val token = decode<TokenResponse>(response).accessToken
         if (token.isBlank()) throw MealieException("The server didn't return a token.")
         return token
     }
@@ -119,7 +120,7 @@ open class MealieClient(engine: HttpClientEngine) {
         }
         if (response.status == HttpStatusCode.Unauthorized) throw SignedOutException()
         requireOk(response)
-        return response.body()
+        return decode(response)
     }
 
     /** Fetches every page of a list endpoint. Capped so a bad server can't loop forever. */
@@ -142,6 +143,15 @@ open class MealieClient(engine: HttpClientEngine) {
         throw MealieException("Couldn't reach your Mealie server. Check the address and your connection.", e)
     }
 
+    /** The body as [T]. A web page or other non-Mealie answer gets a message that makes sense to the user. */
+    private suspend inline fun <reified T> decode(response: HttpResponse): T = try {
+        response.body()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        throw MealieException("That address didn't answer like a Mealie server. Check the address.", e)
+    }
+
     private fun requireOk(response: HttpResponse) {
         if (!response.status.isSuccess()) {
             throw MealieException("Mealie returned HTTP ${response.status.value}.")
@@ -154,7 +164,7 @@ open class MealieClient(engine: HttpClientEngine) {
         /** "192.168.1.5:9925" becomes "http://192.168.1.5:9925"; trims stray slashes. */
         fun normalizeServerUrl(raw: String): String {
             val trimmed = raw.trim().trimEnd('/')
-            require(trimmed.isNotEmpty()) { "Enter your server address." }
+            if (trimmed.isEmpty()) throw MealieException("Enter your server address.")
             return if (trimmed.contains("://")) trimmed else "http://$trimmed"
         }
     }

@@ -96,7 +96,7 @@ class SettingsViewModel : LightViewModel<Unit>() {
                 },
                 onFailure = { e ->
                     _ui.update {
-                        it.copy(busy = false, error = (e as? MealieException)?.message ?: "Sign in failed: ${e.message}")
+                        it.copy(busy = false, error = (e as? MealieException)?.message ?: "Couldn't save your sign-in on this phone. Try again.")
                     }
                 },
             )
@@ -199,7 +199,7 @@ class SettingsScreen(sealedActivity: SealedLightActivity) :
         val status by Sync.status.collectAsState()
         val now by viewModel.clock.collectAsState(initial = System.currentTimeMillis())
         val text = when {
-            status.signedOut -> "Signed out by the server. Sign out and sign in again."
+            status.signedOut -> "Your sign-in no longer works. Sign out, then sign in again."
             status.recipesSyncing -> "Updating…"
             status.error != null -> status.error
             else -> updatedLabel(status.lastRecipeSync, now)

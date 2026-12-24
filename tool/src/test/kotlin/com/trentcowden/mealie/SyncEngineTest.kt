@@ -8,8 +8,13 @@ import com.trentcowden.mealie.api.SignedOutException
 import com.trentcowden.mealie.sync.LocalStore
 import com.trentcowden.mealie.sync.MealieSource
 import com.trentcowden.mealie.sync.SyncEngine
+import com.trentcowden.mealie.sync.SyncStatus
 import com.trentcowden.mealie.sync.recipesNeedingDetail
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,6 +29,10 @@ private class FakeServer : MealieSource {
     val fetched = mutableListOf<String>()
     val failing = mutableSetOf<String>()
     var signedOut = false
+    var listFails = false
+
+    /** When set, recipe downloads wait for it. */
+    var gate: CompletableDeferred<Unit>? = null
     var plan = listOf<PlanEntry>()
     val planRequests = mutableListOf<Pair<LocalDate, LocalDate>>()
 
@@ -33,12 +42,14 @@ private class FakeServer : MealieSource {
 
     override suspend fun recipes(): List<RecipeSummary> {
         if (signedOut) throw SignedOutException()
+        if (listFails) throw MealieException("Couldn't reach your Mealie server.")
         return recipes.values.map { RecipeSummary(it.id, it.name, it.slug, it.description, it.updatedAt) }
     }
 
     override suspend fun recipe(slug: String): Recipe {
         if (signedOut) throw SignedOutException()
         fetched += slug
+        gate?.await()
         if (slug in failing) throw MealieException("Mealie returned HTTP 500.")
         return recipes.getValue(slug)
     }
@@ -85,8 +96,9 @@ class SyncEngineTest {
     private val store = MemoryStore()
     private var clock = 1_000_000L
     private var signedIn = true
+    private var current = server
     private val engine = SyncEngine(
-        source = { server.takeIf { signedIn } },
+        source = { current.takeIf { signedIn } },
         store = store,
         now = { clock },
         minRecipeInterval = 60_000L,
@@ -220,6 +232,64 @@ class SyncEngineTest {
 
         assertTrue(store.list.isEmpty())
         assertNull(engine.status.value.lastRecipeSync)
+    }
+
+    @Test
+    fun aSyncStillRunningAtSignOutLeavesNothingBehind() = runBlocking {
+        server.put("chili", "v1")
+        val gate = CompletableDeferred<Unit>().also { server.gate = it }
+        val running = launch(start = CoroutineStart.UNDISPATCHED) { engine.syncRecipes() }
+        while (server.fetched.isEmpty()) yield()
+
+        signedIn = false
+        engine.reset()
+        gate.complete(Unit)
+        running.join()
+
+        assertTrue(store.list.isEmpty())
+        assertTrue(store.details.isEmpty())
+        assertEquals(SyncStatus(), engine.status.value)
+    }
+
+    @Test
+    fun aNewSignInDownloadsEvenWhileTheOldSyncIsRunning() = runBlocking {
+        server.put("chili", "v1")
+        val gate = CompletableDeferred<Unit>().also { server.gate = it }
+        val running = launch(start = CoroutineStart.UNDISPATCHED) { engine.syncRecipes() }
+        while (server.fetched.isEmpty()) yield()
+
+        current = FakeServer().apply { put("salad", "v1") }
+        engine.reset()
+        assertNull(engine.syncRecipes(force = true))
+        gate.complete(Unit)
+        running.join()
+
+        assertEquals(setOf("id-salad"), store.list.keys)
+        assertEquals(setOf("id-salad"), store.details.keys)
+        assertFalse(engine.status.value.recipesSyncing)
+    }
+
+    @Test
+    fun aPlanSyncThatWorksDoesNotHideARecipeFailure() = runBlocking {
+        server.listFails = true
+        engine.syncRecipes()
+
+        assertNull(engine.syncPlan(LocalDate.of(2026, 12, 6), LocalDate.of(2026, 12, 12)))
+
+        assertNotNull(engine.status.value.recipeError)
+        assertNull(engine.status.value.planError)
+
+        server.listFails = false
+        engine.syncRecipes()
+        assertNull(engine.status.value.error)
+    }
+
+    @Test
+    fun aSignInThatCannotBeUsedIsReported() = runBlocking {
+        val broken = SyncEngine(source = { throw SignedOutException() }, store = store)
+
+        assertNotNull(broken.syncPlan(LocalDate.of(2026, 12, 6), LocalDate.of(2026, 12, 12)))
+        assertTrue(broken.status.value.signedOut)
     }
 
     @Test

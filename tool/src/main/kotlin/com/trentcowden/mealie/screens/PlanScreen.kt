@@ -54,7 +54,7 @@ data class PlanUiState(
     /** The week's days, or null when this week has never been downloaded. */
     val days: List<PlanDay>? = null,
     val signedIn: Boolean = false,
-    /** The server rejected the saved sign-in. Shown on top of whatever is saved. */
+    /** The saved sign-in no longer works. Shown on top of whatever is saved. */
     val signedOut: Boolean = false,
     val loading: Boolean = false,
     val error: String? = null,
@@ -202,6 +202,7 @@ class PlanScreen(sealedActivity: SealedLightActivity) :
         val days = ui.days
         when {
             days != null -> days.forEach { day -> DayBlock(day) }
+            ui.signedOut -> Unit // said above
             ui.error != null -> LightText(text = ui.error, variant = LightTextVariant.Copy)
             else -> LightText(text = "Loading…", variant = LightTextVariant.Copy)
         }

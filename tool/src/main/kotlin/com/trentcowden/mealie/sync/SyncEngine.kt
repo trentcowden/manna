@@ -11,9 +11,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.time.LocalDate
 import kotlin.coroutines.cancellation.CancellationException
@@ -47,11 +47,15 @@ data class SyncStatus(
     val recipesSyncing: Boolean = false,
     /** When the recipe list last downloaded, in epoch millis. Null until the first one this session. */
     val lastRecipeSync: Long? = null,
-    /** The last failure, phrased for the user. Cleared by the next success. */
-    val error: String? = null,
-    /** The server rejected the token: the user has to sign in again. */
+    /** The last recipe sync's failure, phrased for the user. Cleared by the next one that works. */
+    val recipeError: String? = null,
+    /** The same for the meal plan. Separate, so one succeeding can't hide the other failing. */
+    val planError: String? = null,
+    /** The server rejected the token, or it can no longer be read: the user has to sign in again. */
     val signedOut: Boolean = false,
-)
+) {
+    val error: String? get() = recipeError ?: planError
+}
 
 /**
  * Recipes whose stored details are missing or older than the server's copy. Mealie bumps
@@ -67,10 +71,13 @@ fun recipesNeedingDetail(remote: List<RecipeSummary>, storedVersions: Map<String
  *   that are new or changed. A recipe that fails is retried on the next sync.
  * - Meal plan: whole date ranges, replaced in one go so deletions on the server show up.
  *
- * Every public call returns the failure to show (or null), and also records it in [status].
+ * Every sync returns the failure to show (or null). Recipe and plan failures are also kept in [status].
  */
 class SyncEngine(
-    /** The server for the current sign-in, or null when signed out. Read on every call. */
+    /**
+     * The server for the current sign-in, or null when signed out. Read on every call. Throws
+     * [SignedOutException] when there is a sign-in but it can't be used.
+     */
     private val source: () -> MealieSource?,
     private val store: LocalStore,
     private val now: () -> Long = System::currentTimeMillis,
@@ -81,58 +88,103 @@ class SyncEngine(
     private val _status = MutableStateFlow(SyncStatus())
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
 
-    /** One recipe sync at a time; a second request while one runs is dropped, not queued. */
-    private val recipeLock = Mutex()
+    /**
+     * One sign-in's worth of syncing. [reset] swaps in a new one, which cuts off anything still
+     * running for the old sign-in: it can no longer write to the store or change [status].
+     */
+    private class Era {
+        /** One recipe sync at a time; a second request while one runs is dropped, not queued. */
+        val recipeLock = Mutex()
+    }
+
+    /** Guarded by [statusLock], together with writes to [_status]. */
+    private var era = Era()
+    private val statusLock = Any()
+
+    /** Held for each store write, so [reset] can't clear the store in the middle of one. */
+    private val storeLock = Mutex()
+
+    /** Thrown inside a sync whose [Era] has ended. Never leaves this class. */
+    private class EraEndedException : Exception()
 
     suspend fun syncRecipes(force: Boolean = false): String? {
+        val era = currentEra()
         val last = _status.value.lastRecipeSync
         if (!force && last != null && now() - last < minRecipeInterval) return null
-        if (!recipeLock.tryLock()) return null
+        if (!era.recipeLock.tryLock()) return null
         try {
-            _status.update { it.copy(recipesSyncing = true) }
-            return attempt { server ->
+            updateStatus(era) { it.copy(recipesSyncing = true) }
+            return attempt(era, { status, error -> status.copy(recipeError = error) }) { server ->
                 val remote = server.recipes()
-                store.replaceRecipeList(remote)
+                write(era) { store.replaceRecipeList(remote) }
                 val stale = recipesNeedingDetail(remote, store.detailVersions())
-                val failed = downloadDetails(server, stale)
-                _status.update { it.copy(lastRecipeSync = now()) }
+                val failed = downloadDetails(era, server, stale)
+                updateStatus(era) { it.copy(lastRecipeSync = now()) }
                 if (failed > 0) {
                     throw MealieException("Couldn't download $failed recipe${if (failed == 1) "" else "s"}. Will try again later.")
                 }
             }
         } finally {
-            _status.update { it.copy(recipesSyncing = false) }
-            recipeLock.unlock()
+            updateStatus(era) { it.copy(recipesSyncing = false) }
+            era.recipeLock.unlock()
         }
     }
 
-    suspend fun syncPlan(start: LocalDate, end: LocalDate): String? = attempt { server ->
-        store.replacePlan(start, end, server.mealPlan(start, end))
+    suspend fun syncPlan(start: LocalDate, end: LocalDate): String? {
+        val era = currentEra()
+        return attempt(era, { status, error -> status.copy(planError = error) }) { server ->
+            val entries = server.mealPlan(start, end)
+            write(era) { store.replacePlan(start, end, entries) }
+        }
     }
 
-    /** Downloads one recipe now: used when a recipe is opened before sync has reached it. */
-    suspend fun ensureRecipe(slug: String): String? = attempt { server ->
-        store.saveRecipe(server.recipe(slug))
+    /**
+     * Downloads one recipe now: used when a recipe is opened before sync has reached it. The
+     * screen that asked shows the failure, so it isn't kept in [status].
+     */
+    suspend fun ensureRecipe(slug: String): String? {
+        val era = currentEra()
+        return attempt(era, { status, _ -> status }) { server ->
+            val recipe = server.recipe(slug)
+            write(era) { store.saveRecipe(recipe) }
+        }
     }
 
     /** Forgets everything downloaded and any status (sign out, or a different server). */
-    suspend fun reset() {
+    suspend fun reset() = storeLock.withLock {
+        synchronized(statusLock) {
+            era = Era()
+            _status.value = SyncStatus()
+        }
         store.clear()
-        _status.value = SyncStatus()
+    }
+
+    private fun currentEra(): Era = synchronized(statusLock) { era }
+
+    private fun updateStatus(era: Era, change: (SyncStatus) -> SyncStatus) = synchronized(statusLock) {
+        if (era === this.era) _status.value = change(_status.value)
+    }
+
+    private suspend fun write(era: Era, block: suspend () -> Unit) = storeLock.withLock {
+        if (era !== currentEra()) throw EraEndedException()
+        block()
     }
 
     /** Downloads details for [recipes], a few at a time. Returns how many failed. */
-    private suspend fun downloadDetails(server: MealieSource, recipes: List<RecipeSummary>): Int {
+    private suspend fun downloadDetails(era: Era, server: MealieSource, recipes: List<RecipeSummary>): Int {
         val permits = Semaphore(detailConcurrency)
         val results = coroutineScope {
             recipes.map { summary ->
                 async {
                     permits.withPermit {
                         try {
-                            store.saveRecipe(server.recipe(summary.slug))
+                            val recipe = server.recipe(summary.slug)
+                            write(era) { store.saveRecipe(recipe) }
                             true
                         } catch (e: SignedOutException) {
                             throw e // no point trying the rest
+                        } catch (e: EraEndedException) {
+                            throw e
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -145,23 +197,36 @@ class SyncEngine(
         return results.count { !it }
     }
 
-    /** Runs [block] against the current server and turns failures into a message for the user. */
-    private suspend fun attempt(block: suspend (MealieSource) -> Unit): String? {
-        val server = source() ?: return null
+    /**
+     * Runs [block] against the current server and turns failures into a message for the user.
+     * [record] stores the outcome (null on success) in the right field of [status].
+     */
+    private suspend fun attempt(
+        era: Era,
+        record: (SyncStatus, String?) -> SyncStatus,
+        block: suspend (MealieSource) -> Unit,
+    ): String? {
+        var signedOut = false
         val message = try {
+            val server = source() ?: return null
             block(server)
             null
         } catch (e: CancellationException) {
             throw e
+        } catch (e: EraEndedException) {
+            return null
         } catch (e: SignedOutException) {
-            _status.update { it.copy(signedOut = true) }
+            signedOut = true
             e.message
         } catch (e: MealieException) {
             e.message
         } catch (e: Exception) {
             "Something went wrong while updating."
         }
-        _status.update { it.copy(error = message, signedOut = it.signedOut && message != null) }
+        updateStatus(era) { status ->
+            // Only a success proves the sign-in works again.
+            record(status, message).copy(signedOut = signedOut || (status.signedOut && message != null))
+        }
         return message
     }
 }
