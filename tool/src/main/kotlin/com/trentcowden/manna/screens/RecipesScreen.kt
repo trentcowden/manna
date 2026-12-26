@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +58,9 @@ class RecipesViewModel : LightViewModel<Unit>() {
     /** Whether the keyboard is up. */
     val typing: StateFlow<Boolean> = _typing
 
+    /** Kept here for the same reason: the screen's own state is discarded while a recipe is open. */
+    val listState = LazyListState()
+
     /** The query the list was last scrolled to the top for. */
     var scrolledFor = ""
 
@@ -107,7 +110,7 @@ class RecipesScreen(private val sealedActivity: SealedLightActivity) :
     override fun ScreenContent() {
         val ui by viewModel.ui.collectAsState()
         val typing by viewModel.typing.collectAsState()
-        val listState = rememberLazyListState()
+        val listState = viewModel.listState
         LaunchedEffect(ui.query) {
             if (ui.loaded && ui.query != viewModel.scrolledFor) {
                 viewModel.scrolledFor = ui.query
